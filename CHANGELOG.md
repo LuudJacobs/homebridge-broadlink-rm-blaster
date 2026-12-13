@@ -6,7 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-- Security: patched ws, cross-spawn and minimatch in the lockfile. Development only;
+- Security: patched ws, cross-spawn and minimatch in the lockfile. Lockfile only:
   nothing an installed plugin resolves changes.
 
 ## [1.11.7] - 2026-11-02
