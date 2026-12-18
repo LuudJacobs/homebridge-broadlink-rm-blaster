@@ -1,4 +1,5 @@
 import Broadlink, { Device } from 'kiwicam-broadlinkjs-rm';
+import type { EventEmitter } from 'events';
 import type { Logger } from 'homebridge';
 import type { NtfyNotifier } from './ntfyNotifier';
 
@@ -10,6 +11,72 @@ const AUTH_TIMEOUT_MS = 10_000;
 const READ_TIMEOUT_MS = 10_000;
 const LEARN_POLL_INTERVAL_MS = 1_000;
 const LEARN_TIMEOUT_MS = 20_000;
+// How long to wait for the blaster to answer a send. It normally answers
+// within a few hundred milliseconds. Generous on purpose: a reply that comes
+// in after this is treated as missing and the signal is sent again, which
+// for a toggle signal (one Power code for both on and off) flips the device
+// twice.
+const REPLY_TIMEOUT_MS = 3_000;
+
+// Every Broadlink packet has a 0x38-byte header; the reply's error code sits
+// unencrypted at 0x22-0x23, little-endian. 0 is success. A blaster that no
+// longer accepts our session answers with a non-zero code here, which the
+// library reads and then silently drops.
+const HEADER_LENGTH = 0x38;
+
+export function readReplyError(message: Buffer): number | undefined {
+  if (message.length < HEADER_LENGTH) {
+    return undefined;
+  }
+  return message.readUInt16LE(0x22);
+}
+
+export type ReplyOutcome = { ok: true } | { ok: false; reason: string };
+
+// Resolves on the first well-formed reply the blaster sends on `socket`, or
+// once `timeoutMs` passes without one. Never rejects. Only meaningful while
+// nothing else is talking to the same blaster, which is what
+// BroadlinkClient's per-IP queue guarantees.
+export function waitForReply(socket: EventEmitter, timeoutMs: number): Promise<ReplyOutcome> {
+  return new Promise<ReplyOutcome>((resolve) => {
+    const finish = (outcome: ReplyOutcome) => {
+      clearTimeout(timeout);
+      socket.removeListener('message', onMessage);
+      resolve(outcome);
+    };
+    const onMessage = (message: Buffer) => {
+      const error = readReplyError(message);
+      if (error === undefined) {
+        return;
+      }
+      finish(error === 0
+        ? { ok: true }
+        : { ok: false, reason: `rejected the signal (error 0x${error.toString(16).padStart(4, '0')})` });
+    };
+    const timeout = setTimeout(
+      () => finish({ ok: false, reason: `didn't confirm the signal within ${timeoutMs / 1000} s` }),
+      timeoutMs,
+    );
+    socket.on('message', onMessage);
+  });
+}
+
+function closeDeviceSockets(broadlink: Broadlink): void {
+  for (const device of Object.values(broadlink.devices ?? {})) {
+    if (typeof device === 'object') {
+      try {
+        device.socket.close();
+      } catch {
+        // Already closed.
+      }
+    }
+  }
+}
+
+export interface BroadlinkClientOptions {
+  createBroadlink?: () => Broadlink;
+  replyTimeoutMs?: number;
+}
 
 export function parseHexCode(hexCode: string): Buffer {
   return Buffer.from(hexCode.replace(/\s+/g, ''), 'hex');
@@ -73,13 +140,47 @@ export class BroadlinkClient {
   // placeholder MAC never collides across devices.
   private readonly broadlinkInstances = new Map<string, Broadlink>();
   private readonly devices = new Map<string, Promise<Device>>();
+  // One chain per IP, so a send and its reply never overlap another command
+  // to the same blaster. Without it, a temperature poll's reply could be
+  // taken for a send's confirmation.
+  private readonly queues = new Map<string, Promise<unknown>>();
+  private readonly createBroadlink: () => Broadlink;
+  private readonly replyTimeoutMs: number;
 
-  constructor(private readonly log: Logger, private readonly notifier?: NtfyNotifier) {}
+  constructor(
+    private readonly log: Logger,
+    private readonly notifier?: NtfyNotifier,
+    options: BroadlinkClientOptions = {},
+  ) {
+    this.createBroadlink = options.createBroadlink ?? (() => new Broadlink());
+    this.replyTimeoutMs = options.replyTimeoutMs ?? REPLY_TIMEOUT_MS;
+  }
+
+  private enqueue<T>(ip: string, task: () => Promise<T>): Promise<T> {
+    const previous = this.queues.get(ip) ?? Promise.resolve();
+    const run = previous.then(task, task);
+    this.queues.set(ip, run.catch(() => undefined));
+    return run;
+  }
+
+  // Forgets the session with this blaster, so the next command logs in
+  // afresh. The library keys its registry by MAC and every device here
+  // shares the placeholder MAC, so a fresh login needs a fresh Broadlink
+  // instance too (see broadlinkInstances above): reusing the old one, its
+  // addDevice() is a no-op and the login never happens.
+  private dropDevice(ip: string): void {
+    const instance = this.broadlinkInstances.get(ip);
+    this.devices.delete(ip);
+    this.broadlinkInstances.delete(ip);
+    if (instance) {
+      closeDeviceSockets(instance);
+    }
+  }
 
   private getBroadlink(ip: string): Broadlink {
     let instance = this.broadlinkInstances.get(ip);
     if (!instance) {
-      instance = new Broadlink();
+      instance = this.createBroadlink();
       this.broadlinkInstances.set(ip, instance);
     }
     return instance;
@@ -119,14 +220,58 @@ export class BroadlinkClient {
       broadlink.addDevice({ address: ip, port: BROADLINK_PORT }, PLACEHOLDER_MAC, MANUAL_RM_DEVICE_TYPE);
     });
 
-    devicePromise.catch(() => this.devices.delete(ip));
+    // A failed login drops the Broadlink instance with it, for the reason
+    // given on dropDevice. Keeping it made every later attempt a silent no-op
+    // until Homebridge restarted. Guarded, since a newer attempt may already
+    // have taken this one's place.
+    const attempt = devicePromise;
+    attempt.catch(() => {
+      if (this.devices.get(ip) === attempt) {
+        this.devices.delete(ip);
+      }
+      if (this.broadlinkInstances.get(ip) === broadlink) {
+        this.broadlinkInstances.delete(ip);
+      }
+      closeDeviceSockets(broadlink);
+    });
     this.devices.set(ip, devicePromise);
     return devicePromise;
   }
 
-  async sendCode(ip: string, hexCode: string): Promise<void> {
+  // Resolves only once the blaster confirms the signal. The library's own
+  // sendData resolves as soon as the packet leaves this machine, so a blaster
+  // that has dropped our session looked exactly like a successful send. On an
+  // error reply or no reply, this logs in again and sends once more; if that
+  // isn't confirmed either, it rejects.
+  sendCode(ip: string, hexCode: string): Promise<void> {
+    const data = parseHexCode(hexCode);
+    return this.enqueue(ip, async () => {
+      const first = await this.sendAndConfirm(ip, data);
+      if (first.ok) {
+        return;
+      }
+      this.log.warn(`Broadlink RM at ${ip} ${first.reason}. Reconnecting and sending it again.`);
+      this.dropDevice(ip);
+
+      const second = await this.sendAndConfirm(ip, data);
+      if (second.ok) {
+        this.log.info(`Broadlink RM at ${ip} confirmed the signal after reconnecting.`);
+        return;
+      }
+      this.dropDevice(ip);
+      this.notifier?.notifyConnectionFailure(
+        ip,
+        'Broadlink RM is not confirming signals, even after reconnecting. Check Homebridge logs for more details.',
+      );
+      throw new Error(`Broadlink RM at ${ip} ${second.reason}, also after reconnecting`);
+    });
+  }
+
+  private async sendAndConfirm(ip: string, data: Buffer): Promise<ReplyOutcome> {
     const device = await this.getDevice(ip);
-    await device.sendData(parseHexCode(hexCode));
+    const reply = waitForReply(device.socket, this.replyTimeoutMs);
+    await device.sendData(data);
+    return reply;
   }
 
   // Establishes (or reuses, since getDevice caches per IP) a connection
@@ -137,12 +282,20 @@ export class BroadlinkClient {
     await this.getDevice(ip);
   }
 
-  async readTemperatureHumidity(ip: string): Promise<TemperatureHumidityReading> {
+  // Queued with sends (see queues above). A timeout also drops the session,
+  // so a blaster that stopped accepting it is logged in to again on the next
+  // poll instead of timing out on every poll until Homebridge restarts.
+  readTemperatureHumidity(ip: string): Promise<TemperatureHumidityReading> {
+    return this.enqueue(ip, () => this.readTemperatureHumidityNow(ip));
+  }
+
+  private async readTemperatureHumidityNow(ip: string): Promise<TemperatureHumidityReading> {
     const device = await this.getDevice(ip);
 
     return new Promise<TemperatureHumidityReading>((resolve, reject) => {
       const timeout = setTimeout(() => {
         device.removeListener('temperature', onTemperature);
+        this.dropDevice(ip);
         reject(new Error(`Timed out reading temperature/humidity from ${ip}`));
       }, READ_TIMEOUT_MS);
 
