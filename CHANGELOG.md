@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reconnects and sends once more, and logs a failure if that misses too.
 - Security: patched ws, cross-spawn and minimatch in the lockfile. Lockfile only:
   nothing an installed plugin resolves changes.
+- Development toolchain: eslint 10.17 and typescript-eslint 8.76, which need
+  minimatch 11 themselves, so the minimatch override is gone.
 
 ## [1.11.7] - 2026-11-02
 
