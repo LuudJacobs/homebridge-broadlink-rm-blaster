@@ -17,6 +17,10 @@ declare module 'kiwicam-broadlinkjs-rm' {
     model?: string;
     log: (...args: unknown[]) => void;
     debug: boolean;
+    // The device's own UDP socket. Every reply from the blaster arrives here,
+    // including error replies the library drops without a word, which is
+    // why BroadlinkClient listens on it directly to confirm a send.
+    socket: EventEmitter & { close(): void };
     sendData(data: Buffer, debug?: boolean): Promise<void>;
     authenticate(): void;
     checkTemperature(): void;

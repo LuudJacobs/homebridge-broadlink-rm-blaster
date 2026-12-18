@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+- Every signal now waits for the blaster to confirm it. When it doesn't, the plugin
+  reconnects and sends once more, and logs a failure if that misses too.
 - Security: patched ws, cross-spawn and minimatch in the lockfile. Lockfile only:
   nothing an installed plugin resolves changes.
 
