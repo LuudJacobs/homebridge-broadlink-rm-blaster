@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   nothing an installed plugin resolves changes.
 - Development toolchain: eslint 10.17 and typescript-eslint 8.76, which need
   minimatch 11 themselves, so the minimatch override is gone.
+- Security: semver inside the development copy of homebridge raised to 7.8.6.
+  Development only: an installed plugin uses the host's own Homebridge.
 
 ## [1.11.7] - 2026-11-02
 
