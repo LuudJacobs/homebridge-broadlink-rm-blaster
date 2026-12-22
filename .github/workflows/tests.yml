@@ -1,0 +1,47 @@
+# Runs the suite and the typecheck on GitHub, so they run somewhere other than
+# the machine the code was written on.
+#
+# The build workflows compile as part of packing, but a build that succeeds is
+# not the same as tests that pass, and neither of them would have said so.
+#
+# For a plugin that has tests and is written in TypeScript. In a plugin the file is
+# called tests.yml.
+#
+# ---------------------------------------------------------------------------
+# Fill in before use:
+#   <branches>       the branches to test, normally: develop, test, main
+#   <node-version>   '22', quoted. Not the lowest major in package.json
+#                    engines.node: the tools the build runs on need 22
+# ---------------------------------------------------------------------------
+
+name: Tests
+
+on:
+  push:
+    branches: [develop, test, main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Test
+        run: npm test
