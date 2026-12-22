@@ -33,12 +33,14 @@ hb-service add homebridge-broadlink-rm-blaster
 - **MQTT** optionally publish sensor data to a broker, and drive fans from MQTT messages
 - **Fully configurable** via the Homebridge Config UI X plugin settings form
 
-## Configuration
+## Usage
+
+### Configuration
 
 This plugin can be fully configured from the Homebridge Config UI X plugin
 settings form.
 
-## Learning hex codes
+### Learning hex codes
 
 To learn codes straight from a remote and add the resulting accessory to
 your config, run this in the Homebridge shell:
@@ -55,7 +57,7 @@ and prints it for copy/pasting, without saving anything.
 
 Backs up `config.json` to `config.json.backup` once per session before writing anything.
 
-## MQTT
+### MQTT
 
 Enable MQTT in the plugin settings to publish temperature and humidity
 readings, and to control accessories over MQTT.
@@ -84,7 +86,7 @@ Format" in the MQTT settings) to ISO 8601 UTC (default), ISO 8601 local
 time, epoch milliseconds, or disable it entirely. Each RM device can
 override the format for its own sensor readings.
 
-### Simple on/off accessories, advanced accessories and TVs
+#### Simple on/off accessories, advanced accessories and TVs
 
 ```json
 { "state": "ON" }
@@ -94,7 +96,7 @@ override the format for its own sensor readings.
 | --- | --- |
 | `state` | `ON` or `OFF` |
 
-### Dimmer lights
+#### Dimmer lights
 
 ```json
 { "state": "ON", "level": 50 }
@@ -105,7 +107,7 @@ override the format for its own sensor readings.
 | `state` | `ON` or `OFF` |
 | `level` | `0` to `100` |
 
-### Fans
+#### Fans
 
 ```json
 { "state": "ON", "speed": 100, "swing": "ON" }
@@ -144,4 +146,4 @@ for the underlying device communication.
 
 ## Links
 
-[LICENSE](https://github.com/LuudJacobs/homebridge-broadlink-rm-blaster/blob/main/LICENSE) · [CHANGELOG](https://github.com/LuudJacobs/homebridge-broadlink-rm-blaster/blob/main/CHANGELOG.md)
+[License](https://github.com/LuudJacobs/homebridge-broadlink-rm-blaster/blob/main/LICENSE) • [Changelog](https://github.com/LuudJacobs/homebridge-broadlink-rm-blaster/blob/main/CHANGELOG.md)
