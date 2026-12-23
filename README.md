@@ -1,4 +1,4 @@
-# Broadlink RM Blaster 1.11.7
+# Broadlink RM Blaster 1.11.8
 
 **This Homebridge plugin has been 100% vibe coded with Claude.**
 
@@ -28,9 +28,10 @@ hb-service add homebridge-broadlink-rm-blaster
 - **Dimmer lights** one signal per discrete brightness level
 - **Fans** speed control, optional swing, extra on/off features (e.g. cooling), and an optional resync switch
 - **TVs** power on/off plus a usable remote in the iOS Remote app
+- **Confirmed signals** the plugin checks that the RM received each signal, and otherwise reconnects and sends it once more
 - **Temperature/humidity sensor** optionally expose sensor data
-- **ntfy.sh notifications** push notification when a RM fails to connect
-- **MQTT** optionally publish sensor data to a broker, and drive fans from MQTT messages
+- **ntfy.sh notifications** push notification when a RM fails to connect or stops confirming signals
+- **MQTT** optionally publish sensor data to a broker, and control accessories from MQTT messages
 - **Fully configurable** via the Homebridge Config UI X plugin settings form
 
 ## Usage

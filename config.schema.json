@@ -10,7 +10,7 @@
         "title": "ntfy.sh Notification Topic",
         "type": "string",
         "required": false,
-        "description": "If set, sends a push notification via ntfy.sh the first time an RM device fails to connect, or after 5 consecutive failed temperature/humidity readings."
+        "description": "If set, sends a push notification via ntfy.sh the first time an RM device fails to connect or stops confirming signals, or after 5 consecutive failed temperature/humidity readings."
       },
       "enableMqtt": {
         "title": "Enable MQTT",
