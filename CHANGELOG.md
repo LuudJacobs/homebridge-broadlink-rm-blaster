@@ -6,6 +6,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [1.11.8] - 2026-12-23
+
+### Changed
+- Every signal now waits for the blaster to confirm it. When it doesn't, the
+  plugin reconnects and sends once more, and logs a failure and sends the ntfy
+  notification if that misses too.
+- Readme: configuration, learning codes and MQTT now sit under one Usage section.
+- Development toolchain: eslint 10.17 and typescript-eslint 8.76, which need
+  minimatch 11 themselves, so the minimatch override is gone.
+- CI: the tests and the typecheck now run on GitHub, a test build gets its version
+  before it is built, and only a tag that is on `main` can be published. No effect
+  on the published plugin.
+
+### Fixed
+- A blaster that dropped its connection, after a power cycle for instance, no
+  longer needs a Homebridge restart before it reacts again.
+
+### Security
+- Patched ws, cross-spawn and minimatch in the lockfile, and semver inside the
+  development copy of homebridge. Nothing an installed plugin resolves changes.
+
 ## [1.11.7] - 2026-11-02
 
 ### Changed

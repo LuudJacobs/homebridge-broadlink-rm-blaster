@@ -1,7 +1,7 @@
 {
   "name": "homebridge-broadlink-rm-blaster",
   "displayName": "Broadlink RM Blaster",
-  "version": "1.11.7",
+  "version": "1.11.8",
   "description": "Blast RF and IR signals from Broadlink RM devices using Homebridge",
   "author": "Luud Jacobs",
   "license": "MIT",
@@ -51,13 +51,15 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.10.5",
-    "eslint": "^10.14.0",
+    "eslint": "^10.17.0",
     "globals": "^17.14.0",
     "homebridge": "^1.8.0",
     "typescript": "^5.7.3",
-    "typescript-eslint": "^8.72.1"
+    "typescript-eslint": "^8.76.0"
   },
   "overrides": {
-    "minimatch": "^11.0.4"
+    "homebridge": {
+      "semver": "^7.8.6"
+    }
   }
 }
